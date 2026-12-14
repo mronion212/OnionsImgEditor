@@ -17,9 +17,11 @@ export function decodeJxl(file, signal) {
  });
 }
 
-export async function isJxl(file) {
- if (file.type === 'image/jxl' || /\.jxl$/i.test(file.name)) return true;
+export async function identifyImage(file) {
+ if (file.type === 'image/jxl' || /\.jxl$/i.test(file.name)) return 'jxl';
  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
- return (bytes[0] === 0xff && bytes[1] === 0x0a) ||
-  [0, 0, 0, 12, 0x4a, 0x58, 0x4c, 0x20, 13, 10, 0x87, 10].every((byte, i) => bytes[i] === byte);
+ if ((bytes[0] === 0xff && bytes[1] === 0x0a) ||
+     [0, 0, 0, 12, 0x4a, 0x58, 0x4c, 0x20, 13, 10, 0x87, 10].every((byte, i) => bytes[i] === byte)) return 'jxl';
+ // Only a successful browser decode with a JPEG signature may skip the alpha scan.
+ return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'jpeg' : null;
 }

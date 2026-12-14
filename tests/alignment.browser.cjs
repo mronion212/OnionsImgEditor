@@ -1,20 +1,20 @@
-const { chromium } = require('playwright');
+const { launchEditorBrowser, choosePreset } = require('./studio-helpers.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await launchEditorBrowser();
   try {
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/app.js*', async route => {
       const source = await fs.readFile(path.join(__dirname, '../src/app.js'), 'utf8');
-      await route.fulfill({ contentType: 'text/javascript', body: source + '\nwindow.editorTest={state,geometry,analyzeImage,exportDimensions};' });
+      await route.fulfill({ contentType: 'text/javascript', body: source + '\nwindow.editorTest={state,geometry,inspectArtwork,exportDimensions};' });
     });
     await page.goto('http://127.0.0.1:4173');
-    await page.locator('[data-preset="clearlogo"]').click();
+    await choosePreset(page, 'clearlogo');
     const source = await page.evaluate(() => {
       const c = document.createElement('canvas');c.width = 2400;c.height = 1000;
       const ctx = c.getContext('2d');ctx.fillStyle = '#eecc55';ctx.fillRect(300, 250, 1700, 400);
@@ -34,7 +34,7 @@ const path = require('node:path');
       for await (const chunk of stream) chunks.push(chunk);
       const result = await page.evaluate(async base64 => {
         const image = new Image();image.src = 'data:image/png;base64,' + base64;await image.decode();
-        const analysis = window.editorTest.analyzeImage(image),b = analysis.framingBounds;
+        const analysis = await window.editorTest.inspectArtwork(image, {signal:new AbortController().signal}),b = analysis.framingBounds;
         return {width:image.width,height:image.height,left:b.left,right:image.width-b.right,top:b.top,bottom:image.height-b.bottom};
       }, Buffer.concat(chunks).toString('base64'));
       assert.equal(result.width, 1760);assert.equal(result.height, 682);
@@ -46,13 +46,13 @@ const path = require('node:path');
     }
     await checkExport();
     await page.locator('.nudge-controls [data-dy="1"]').click();
-    assert.equal(await page.locator('#center-status-text').textContent(), 'Moved');
+    await page.waitForFunction(() => document.querySelector('#center-status-text').textContent === 'Moved');
     await page.locator('#center-image').click();await checkExport();
     await page.selectOption('#logo-outline', 'dual');await page.locator('#fit-logo').click();await checkExport();
     const faint = await page.evaluate(async () => {
       const c = document.createElement('canvas');c.width = 1000;c.height = 500;
       const ctx = c.getContext('2d');ctx.fillStyle = 'rgba(255,255,255,0.004)';ctx.fillRect(200, 100, 600, 200);
-      const image = new Image();image.src = c.toDataURL();await image.decode();return window.editorTest.analyzeImage(image);
+      const image = new Image();image.src = c.toDataURL();await image.decode();return window.editorTest.inspectArtwork(image, {signal:new AbortController().signal});
     });
     assert.equal(faint.hasArtwork, true);assert.deepEqual(faint.framingBounds, faint.bounds);
     // Optional local fixture stays on this machine and is never added to the repo.

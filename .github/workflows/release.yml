@@ -43,6 +43,7 @@ jobs:
       - run: npm run test:resolution
       - run: npm run test:alignment
       - run: npm run test:jxl
+      - run: npm run test:engine
 
   release:
     needs: test

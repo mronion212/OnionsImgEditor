@@ -1,4 +1,6 @@
-import { decodeJxl, isJxl } from './jxl.js';
+import { decodeJxl, identifyImage } from './jxl.js';
+import { inspectArtwork } from './image-analysis.js';
+import { setupStudio } from './studio.js';
 
 const PRESETS = [
   {id:"poster",width:680,height:1000,shape:"poster",mode:"cover",icon:"▯",faq:"8"},
@@ -87,8 +89,24 @@ Object.assign(COPY.nl,{exportResolution:"Exportresolutie",resolutionAuto:"Automa
 
 Object.assign(COPY.en,{chooseImageError:"Choose a PNG, JPG, WebP, AVIF or JXL image.",loadingImage:"Opening image…"});
 Object.assign(COPY.nl,{chooseImageError:"Kies een PNG-, JPG-, WebP-, AVIF- of JXL-afbeelding.",loadingImage:"Afbeelding wordt geopend…"});
+Object.assign(COPY.en,{
+ chooseFormatTitle:"TheTVDB format",presetGuidance:"Preset guidelines",rulesLabel:"TheTVDB guidelines",previewLabel:"Artwork preview",controlsLabel:"Artwork controls",
+ centerCrop:"Center",zoomIn:"Zoom in",zoomOut:"Zoom out",canvasIntro:"Drop an image here or choose a file from your device.",replaceImage:"Replace image",
+ previousSeason:"Previous season",nextSeason:"Next season",labelPosition:"Position",autoPlaceLabel:"Auto position and colors",labelMoveHint:"Drag the label to place it anywhere.",
+ downloadLabel:"Download {format}",resolutionAutoShort:"Automatic",autoResolutionNote:"Highest resolution without upscaling",enoughResolution:"Source large enough",needsAttention:"Review checks"
+});
+Object.assign(COPY.nl,{
+ chooseFormatTitle:"TheTVDB-formaat",presetGuidance:"Richtlijnen voor dit formaat",rulesLabel:"TheTVDB-richtlijnen",previewLabel:"Voorbeeld van het artwork",controlsLabel:"Artwork-instellingen",
+ centerCrop:"Centreren",checksTitle:"Controles",seasonNumber:"Seizoen",exportResolution:"Resolutie",fileFormat:"Bestandstype",zoomIn:"Inzoomen",zoomOut:"Uitzoomen",canvasIntro:"Sleep een afbeelding hierheen of kies een bestand op je apparaat.",replaceImage:"Afbeelding vervangen",
+ previousSeason:"Vorig seizoen",nextSeason:"Volgend seizoen",labelPosition:"Positie",autoPlaceLabel:"Automatisch plaatsen en kleuren",labelMoveHint:"Sleep het label naar de gewenste plek.",
+ downloadLabel:"Download {format}",resolutionAutoShort:"Automatisch",autoResolutionNote:"Hoogste resolutie zonder opschalen",enoughResolution:"Bron groot genoeg",needsAttention:"Bekijk de controles"
+});
+
 const state={preset:PRESETS[0],custom:false,file:null,image:null,url:null,loading:false,hasTransparency:false,hasArtwork:false,alphaBounds:null,framingBounds:null,outlineColor:"black",renderKey:null,shiftX:0,shiftY:0,zoom:1,dragging:false,pointerX:0,pointerY:0,stampX:.05,stampY:.05,stampDragging:false,stampPointerX:0,stampPointerY:0,language:"en"};
 let imageLoad;
+let sourceRevision=0, exportJob=null;
+let paintFrame=null, needsLayout=false;
+const previewLayers={};
 const $=(s)=>document.querySelector(s);
 const ui={
  input:$("#file-input"),drop:$("#drop-zone"),fileState:$("#file-state"),fileDetails:$("#file-details"),fileName:$("#file-name"),fileSize:$("#file-size"),remove:$("#remove-image"),language:$("#language-select"),theme:$("#theme-toggle"),
@@ -103,6 +121,8 @@ const ui={
  format:$("#format-select"),formatNote:$("#format-note"),jpegOptions:$("#jpeg-options"),jpegQuality:$("#jpeg-quality"),jpegQualityValue:$("#jpeg-quality-value"),jpegBackground:$("#jpeg-background"),
  download:$("#download-button"),message:$("#export-message")
 };
+
+const studio=setupStudio(ui,t);
 
 function t(key,values={}){
  let text=COPY[state.language]?.[key]??COPY.en[key]??key;
@@ -126,15 +146,14 @@ function renderPresets(){
  ["poster","season-poster","background","clearlogo"].forEach((id)=>ui.presetGrid.append(makePresetButton(presetById(id))));
  ["banner","icon","clearart","episode-hd","episode-sd"].forEach((id)=>ui.extra.append(makePresetButton(presetById(id))));
  document.querySelectorAll(".preset-card").forEach((b)=>{const active=b.dataset.preset===state.preset.id;b.classList.toggle("selected",active);b.setAttribute("aria-pressed",String(active))});
- ui.more.textContent=ui.extra.hidden?t("morePresets"):t("fewerPresets");
 }
 function choosePreset(p){
  state.preset=p;state.custom=false;state.shiftX=0;state.shiftY=0;state.zoom=1;ui.allowUpscale.checked=false;ui.seasonPanel.hidden=p.id!=="season-poster";
- if(p.id==="season-poster")ui.seasonToggle.checked=true;renderPresets();updateFormat();paint();if(p.id==="season-poster")autoSeasonStyle();
+ if(p.id==="season-poster")ui.seasonToggle.checked=true;renderPresets();studio.closePresets();updateFormat();paint();if(p.id==="season-poster")autoSeasonStyle();
 }
-function updatePresetInfo(){
- const p=state.preset;ui.presetName.textContent=state.custom?t("customPreset"):presetLabel(p);ui.presetIcon.textContent=state.custom?"⌗":p.icon;
- const output=exportDimensions(),display={...output,multiple:new Intl.NumberFormat(state.language,{maximumFractionDigits:3}).format(output.multiple)};
+function updatePresetInfo(g){
+ const p=state.preset;studio.syncPreset(p,state.custom?t("customPreset"):presetLabel(p),state.hasTransparency||p.mode==="contain");
+ const output=exportDimensions(g),display={...output,multiple:new Intl.NumberFormat(state.language,{maximumFractionDigits:3}).format(output.multiple)};
  ui.dimensions.textContent=output.width+" × "+output.height+" px"+(p.preserveResolution?" · "+display.multiple+"×":"");ui.outputSize.innerHTML=output.width+" <i>×</i> "+output.height;ui.outputScale.textContent=p.preserveResolution?t("outputMultiple",display):t("exactPixels");ui.seasonPanel.hidden=p.id!=="season-poster";
  ui.resolutionOptions.hidden=!p.preserveResolution;ui.resolutionHelp.textContent=t("resolutionHelp",display);
  ui.guideTitle.textContent=state.custom?t("customTitle"):p.width+" × "+p.height+" px · "+presetLabel(p);
@@ -181,6 +200,7 @@ function exportDimensions(g=geometry()){
 }
 function sizeBoard(){
  const ratio=state.preset.width/state.preset.height;
+ studio.setPortraitLayout(ratio);
  const style=getComputedStyle(ui.stage);
  const caption=ui.stage.querySelector('.stage-caption');
  const captionHeight=caption ? caption.getBoundingClientRect().height+parseFloat(getComputedStyle(caption).marginTop) : 0;
@@ -193,12 +213,14 @@ function hexRgba(hex,alpha){
  const parts=String(hex).replace("#","").match(/^([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
  return parts?"rgba("+parseInt(parts[1],16)+","+parseInt(parts[2],16)+","+parseInt(parts[3],16)+","+alpha+")":"rgba(23,20,28,"+alpha+")";
 }
-function stampCoordinates(w,h,bw,bh){
- const pos=ui.stampPosition.value,margin=w*.05;
- if(pos==="custom")return {x:Math.max(0,Math.min(w-bw,state.stampX*w)),y:Math.max(0,Math.min(h-bh,state.stampY*h))};
+function stampPlacement(){return {position:ui.stampPosition.value,x:state.stampX,y:state.stampY}}
+function stampCoordinates(w,h,bw,bh,placement=stampPlacement()){
+ const pos=placement.position,margin=w*.05;
+ if(pos==="custom")return {x:Math.max(0,Math.min(w-bw,placement.x*w)),y:Math.max(0,Math.min(h-bh,placement.y*h))};
  return {x:pos.endsWith("center")?(w-bw)/2:pos.endsWith("right")?w-margin-bw:margin,y:pos.startsWith("top")?margin:h-margin-bh};
 }
 function stampPreview(){
+ studio.syncSeason();
  const shown=state.preset.id==="season-poster"&&ui.seasonToggle.checked;ui.stamp.hidden=!shown;if(!shown)return;
  const n=Math.max(0,Math.min(99,Number(ui.seasonNumber.value)||0));ui.seasonNumber.value=String(n);ui.stamp.textContent=t("seasonPrefix")+" "+n;
  ui.stamp.className="season-stamp"+(ui.stampTransparent.checked?" transparent":"");ui.stamp.style.color=ui.stampColor.value;ui.stamp.style.backgroundColor=ui.stampTransparent.checked?"transparent":hexRgba(ui.stampBackground.value,.92);
@@ -227,7 +249,7 @@ function autoSeasonStyle(){
  }catch{ui.autoStatus.textContent=t("autoFailed")}
 }
 function checkClass(node,name,symbol){node.classList.remove("neutral","ok","warn","bad");node.classList.add(name);node.querySelector(".check-symbol").textContent=symbol}
-function updateChecks(){
+function updateChecks(g=geometry()){
  if(state.loading){ui.download.disabled=true;ui.message.textContent=t("loadingImage");ui.message.className="export-message";return;}
  ui.safeCheck.hidden=state.preset.id!=="clearlogo";
  if(!state.image){
@@ -235,7 +257,7 @@ function updateChecks(){
   checkClass(ui.resolution,"neutral","•");ui.resolutionText.textContent=t("addImageCheck");checkClass(ui.transparency,"neutral","•");ui.transparencyText.textContent=t("transparencyOptional");checkClass(ui.alignment,"neutral","•");ui.alignmentText.textContent=t("centeredOnCanvas");
   checkClass(ui.limit,"neutral","•");ui.limitText.textContent=t("tvdbLimit");ui.centerStatus.classList.remove("off-center");ui.centerText.textContent=t("centered");ui.upscaleOption.hidden=true;ui.download.disabled=true;ui.message.textContent=t("addImageToExport");ui.message.className="export-message";return;
  }
- const g=geometry(),tooSmallCover=g.mode==="cover"&&g.scale>1.0001,tooSmallContain=g.mode==="contain"&&(g.sw<g.w||g.sh<g.h||g.idealScale>1.0001),tooSmall=tooSmallCover||tooSmallContain,transparencyMissing=state.preset.pngOnly&&!state.hasTransparency;
+ const tooSmallCover=g.mode==="cover"&&g.scale>1.0001,tooSmallContain=g.mode==="contain"&&(g.sw<g.w||g.sh<g.h||g.idealScale>1.0001),tooSmall=tooSmallCover||tooSmallContain,transparencyMissing=state.preset.pngOnly&&!state.hasTransparency;
  const b=g.contentBounds,r=outlineRadius(),left=g.x+b.left*g.scale-r,top=g.y+b.top*g.scale-r,right=g.x+b.right*g.scale+r,bottom=g.y+b.bottom*g.scale+r;
  const safe=state.preset.id!=="clearlogo"||(left>=10-.001&&top>=10-.001&&right<=g.w-10+.001&&bottom<=g.h-10+.001);
  checkClass(ui.safeCheck,safe?"ok":"bad",safe?"✓":"!");ui.safeCopy.textContent=safe?t("safeAreaOk",{width:Math.round(right-left),height:Math.round(bottom-top)}):t("safeAreaBad");
@@ -246,84 +268,67 @@ function updateChecks(){
  checkClass(ui.alignment,centered?"ok":"warn",centered?"✓":"↗");ui.alignmentText.textContent=centered?t("exactlyCentered"):t("imageMoved");
  ui.centerStatus.classList.toggle("off-center",!centered);ui.centerText.textContent=centered?t("centered"):t("moved");
  const limit=state.file.size<=10*1024*1024;checkClass(ui.limit,limit?"ok":"warn",limit?"✓":"!");
- ui.limitText.textContent=limit?t("under10",{size:bytesLabel(state.file.size)}):t("checkExportSize",{size:bytesLabel(state.file.size)});ui.download.disabled=(tooSmall&&!ui.allowUpscale.checked)||transparencyMissing||!safe||!state.hasArtwork;
+ ui.limitText.textContent=limit?t("under10",{size:bytesLabel(state.file.size)}):t("checkExportSize",{size:bytesLabel(state.file.size)});ui.download.disabled=Boolean(exportJob)||(tooSmall&&!ui.allowUpscale.checked)||transparencyMissing||!safe||!state.hasArtwork;
  if(!state.hasArtwork||!safe){ui.message.textContent=t(!state.hasArtwork?"emptyArtwork":"safeAreaBad");ui.message.className="export-message error"}
  else if(transparencyMissing){ui.message.textContent=t("transparencyMissing");ui.message.className="export-message error";ui.guide.classList.add("error");ui.guideTitle.textContent=t("transparencyMissing")}
  else if(tooSmall&&!ui.allowUpscale.checked){ui.message.textContent=t("upscaleRequired");ui.message.className="export-message warning";ui.guide.classList.add("warning");ui.guideTitle.textContent=t("upscaleRequired")}
  else{ui.message.textContent=tooSmall?t("upscaleWarning"):state.file.size>10*1024*1024?t("sourceFileBig"):t("readyToExport",{format:ui.format.value.toUpperCase()});ui.message.className=tooSmall||state.file.size>10*1024*1024?"export-message warning":"export-message";if(tooSmall)ui.guide.classList.add("warning")}
+ if(exportJob?.revision===sourceRevision){ui.message.textContent=t("preparing");ui.message.className="export-message"}
 }
-function paint(){
- updatePresetInfo();sizeBoard();ui.board.setAttribute("aria-label",t("boardAria"));
+function schedulePaint(layout=false){
+ needsLayout||=layout;
+ if(paintFrame!==null)return;
+ paintFrame=requestAnimationFrame(()=>{
+  paintFrame=null;paint(false);
+ });
+}
+function paint(layout=true){
+ if(paintFrame!==null){cancelAnimationFrame(paintFrame);paintFrame=null}
+ layout||=needsLayout;needsLayout=false;
+ const g=geometry();
+ updatePresetInfo(g);if(layout)sizeBoard();ui.board.setAttribute("aria-label",t("boardAria"));
  ui.contrastPanel.hidden=!state.image||!state.hasTransparency;ui.fit.hidden=state.preset.id!=="clearlogo";ui.fit.disabled=!state.image;ui.outlineWidth.disabled=ui.outline.value==="none";ui.outlineWidthValue.value=ui.outlineWidth.value+" px";ui.board.dataset.background=ui.previewBackground.value;
- if(!state.image){ui.image.hidden=true;ui.empty.hidden=false;ui.safe.hidden=state.preset.id!=="clearlogo";ui.stamp.hidden=true;ui.dragHint.hidden=true;ui.zoom.disabled=true;ui.zoom.max="1";ui.zoom.value="1";ui.zoomValue.value="100%";updateChecks();return}
- const g=geometry(),unit=ui.board.clientWidth/g.w;ui.image.hidden=false;ui.empty.hidden=true;ui.safe.hidden=state.preset.id!=="clearlogo";ui.dragHint.hidden=false;
+ if(!state.image){ui.image.hidden=true;ui.empty.hidden=false;ui.safe.hidden=state.preset.id!=="clearlogo";ui.stamp.hidden=true;ui.dragHint.hidden=true;ui.zoom.disabled=true;ui.zoom.max="1";ui.zoom.value="1";ui.zoomValue.value="100%";updateChecks(g);return}
+ const unit=ui.board.clientWidth/g.w;ui.image.hidden=false;ui.empty.hidden=true;ui.safe.hidden=state.preset.id!=="clearlogo";ui.dragHint.hidden=false;
  ui.image.style.width="100%";ui.image.style.height="100%";ui.image.style.left="0";ui.image.style.top="0";
  const ratio=Math.min(1,1600/Math.max(g.w,g.h),unit*(window.devicePixelRatio||1)),pw=Math.max(1,Math.round(g.w*ratio)),ph=Math.max(1,Math.round(g.h*ratio));
- const key=JSON.stringify([state.url,pw,ph,g.x,g.y,g.scale,ui.outline.value,ui.outlineWidth.value]);
- if(state.renderKey!==key){ui.image.width=pw;ui.image.height=ph;drawArtwork(ui.image.getContext("2d"),g,pw/g.w,ph/g.h);state.renderKey=key}
+ const key=JSON.stringify([state.url,state.preset.id,g.w,g.h,pw,ph,g.x,g.y,g.scale,ui.outline.value,ui.outlineWidth.value]);
+ if(state.renderKey!==key){
+  const ctx=resizeDrawingCanvas(ui.image,pw,ph);
+  drawArtwork(ctx,g,pw/g.w,ph/g.h,captureArtwork(),previewLayers);
+  state.renderKey=key;
+ }
  ui.zoom.min=g.mode==="contain"?".1":"1";ui.zoom.max=String(g.maxZoom);ui.zoom.value=String(state.zoom);ui.zoom.disabled=g.mode!=="contain"&&g.maxZoom<=1.005;ui.zoomValue.value=Math.round(state.zoom*100)+"%";
- stampPreview();updateChecks();
+ if(layout)stampPreview();updateChecks(g);
 }
 function applyLanguage(){
  document.documentElement.lang=state.language;document.title="Onion's Img Editor — TheTVDB artwork";
  const description=$("meta[name='description']");description.content=state.language==="nl"?"Maak TheTVDB-artwork met precieze uitsneden, kwaliteitscontrole en presets. Je afbeeldingen blijven op je apparaat.":"Prepare TheTVDB artwork with precise crops, quality checks and presets. Your images stay on your device.";
  document.querySelectorAll("[data-i18n]").forEach((node)=>{node.innerHTML=t(node.dataset.i18n)});
  document.querySelectorAll("[data-i18n-aria]").forEach((node)=>node.setAttribute("aria-label",t(node.dataset.i18nAria)));
+ document.querySelectorAll("[data-i18n-title]").forEach((node)=>node.title=t(node.dataset.i18nTitle));
  ui.language.setAttribute("aria-label",t("languageLabel"));ui.remove.setAttribute("aria-label",t("removeImage"));ui.stamp.setAttribute("aria-label",t("stampAria"));ui.theme.setAttribute("aria-label",t(document.documentElement.dataset.theme==="dark"?"themeLightLabel":"themeDarkLabel"));ui.fileState.textContent=state.image?t("fileStateLoaded"):t("fileStateEmpty");
 }
 function setTheme(theme,persist=true){
  const dark=theme==="dark";document.documentElement.dataset.theme=dark?"dark":"light";ui.theme.setAttribute("aria-pressed",String(dark));ui.theme.setAttribute("aria-label",t(dark?"themeLightLabel":"themeDarkLabel"));
- const themeColor=$("meta[name='theme-color']");if(themeColor)themeColor.content=dark?"#171819":"#f0efed";
+ const themeColor=$("meta[name='theme-color']");if(themeColor)themeColor.content=dark?"#191a20":"#faf9fc";
  if(persist)localStorage.setItem("onions-img-editor-theme",dark?"dark":"light");
-}
-function analyzeImage(image){
- const sw=image.naturalWidth,sh=image.naturalHeight;
- const fullBounds={left:0,top:0,right:sw,bottom:sh},canvas=document.createElement("canvas");
- canvas.width=Math.min(1024,sw);canvas.height=Math.min(1024,sh);
- const ctx=canvas.getContext("2d",{willReadFrequently:true});if(!ctx)return {hasTransparency:false,hasArtwork:true,bounds:fullBounds,framingBounds:fullBounds,outlineColor:"black"};
- try{
-  let hasTransparency=false,minX=sw,minY=sh,maxX=-1,maxY=-1,luminance=0,weight=0,peakAlpha=0;
-  const edges=Array.from({length:256},()=>({left:sw,top:sh,right:0,bottom:0}));
-  // Inspect every source pixel in bounded tiles: no downsampling can hide an edge.
-  for(let ty=0;ty<sh;ty+=canvas.height)for(let tx=0;tx<sw;tx+=canvas.width){
-   const width=Math.min(canvas.width,sw-tx),height=Math.min(canvas.height,sh-ty);
-   ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,tx,ty,width,height,0,0,width,height);
-   const data=ctx.getImageData(0,0,width,height).data;
-   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const i=(y*width+x)*4,alpha=data[i+3];if(alpha<255)hasTransparency=true;
-    if(alpha>0){
-     const px=tx+x,py=ty+y,edge=edges[alpha];
-     minX=Math.min(minX,px);maxX=Math.max(maxX,px);minY=Math.min(minY,py);maxY=Math.max(maxY,py);
-     edge.left=Math.min(edge.left,px);edge.right=Math.max(edge.right,px+1);edge.top=Math.min(edge.top,py);edge.bottom=Math.max(edge.bottom,py+1);
-     peakAlpha=Math.max(peakAlpha,alpha);luminance+=(.2126*data[i]+.7152*data[i+1]+.0722*data[i+2])*alpha;weight+=alpha;
-    }
-   }
-  }
-  const hasArtwork=maxX>=minX&&maxY>=minY;
-  const bounds=hasArtwork?{left:minX,top:minY,right:maxX+1,bottom:maxY+1}:fullBounds;
-  // Nearly invisible export noise must not determine the visible logo's center.
-  // Keep exact alpha bounds separately, and use a relative threshold so faint
-  // artwork and disconnected visible accents still participate in framing.
-  const framingBounds=hasArtwork?{left:sw,top:sh,right:0,bottom:0}:fullBounds;
-  for(let alpha=Math.max(1,Math.ceil(peakAlpha*.02));alpha<=peakAlpha;alpha++){
-   const edge=edges[alpha];framingBounds.left=Math.min(framingBounds.left,edge.left);framingBounds.top=Math.min(framingBounds.top,edge.top);framingBounds.right=Math.max(framingBounds.right,edge.right);framingBounds.bottom=Math.max(framingBounds.bottom,edge.bottom);
-  }
-  return {hasTransparency,hasArtwork,bounds,framingBounds,outlineColor:weight&&luminance/weight<140?"white":"black"};
- }catch{return {hasTransparency:false,hasArtwork:true,bounds:fullBounds,framingBounds:fullBounds,outlineColor:"black"}}
 }
 async function loadImage(file){
  if(!file)return;
+ sourceRevision++;
  imageLoad?.abort();const request=new AbortController();imageLoad=request;
  const current=()=>imageLoad===request&&!request.signal.aborted;
  state.loading=true;paint();let url;
  try{
-  const jxl=await isJxl(file);if(!current())return;
+  const kind=await identifyImage(file);if(!current())return;
+  const jxl=kind==="jxl";
   if(!jxl&&!["image/png","image/jpeg","image/webp","image/avif"].includes(file.type)){
    state.loading=false;paint();ui.message.textContent=t("chooseImageError");ui.message.className="export-message error";return;
   }
   const source=jxl?await decodeJxl(file,request.signal):file;if(!current())return;
   url=URL.createObjectURL(source);const image=new Image();image.src=url;await image.decode();if(!current())return;
-  const analysis=analyzeImage(image);
+  const analysis=await inspectArtwork(image,{opaque:kind==="jpeg",signal:request.signal});if(!current())return;
   if(state.url)URL.revokeObjectURL(state.url);state.url=url;url=null;state.file=file;state.image=image;state.loading=false;
   state.hasTransparency=analysis.hasTransparency;state.hasArtwork=analysis.hasArtwork;state.alphaBounds=analysis.bounds;state.framingBounds=analysis.framingBounds;state.outlineColor=analysis.outlineColor;state.shiftX=0;state.shiftY=0;state.zoom=1;ui.allowUpscale.checked=false;ui.image.setAttribute("aria-label",file.name);ui.fileState.textContent=t("fileStateLoaded");ui.fileName.textContent=file.name;ui.fileSize.textContent=image.naturalWidth+" × "+image.naturalHeight+" px · "+bytesLabel(file.size);ui.fileDetails.hidden=false;ui.drop.hidden=true;paint();if(state.preset.id==="season-poster")autoSeasonStyle();
  }catch{
@@ -331,74 +336,130 @@ async function loadImage(file){
  }finally{if(url)URL.revokeObjectURL(url);if(current())imageLoad=null;}
 }
 function removeImage(){
+ sourceRevision++;
  imageLoad?.abort();imageLoad=null;state.loading=false;
- if(state.url)URL.revokeObjectURL(state.url);state.url=null;state.image=null;state.file=null;state.hasTransparency=false;state.hasArtwork=false;state.alphaBounds=null;state.framingBounds=null;state.renderKey=null;ui.input.value="";ui.fileDetails.hidden=true;ui.drop.hidden=false;ui.fileState.textContent=t("fileStateEmpty");state.shiftX=0;state.shiftY=0;state.zoom=1;paint();
+ if(state.url)URL.revokeObjectURL(state.url);state.url=null;state.image=null;state.file=null;state.hasTransparency=false;state.hasArtwork=false;state.alphaBounds=null;state.framingBounds=null;state.renderKey=null;ui.image.width=1;ui.image.height=1;
+ for(const layer of Object.values(previewLayers))layer.width=0;
+ ui.input.value="";ui.fileDetails.hidden=true;ui.drop.hidden=false;ui.fileState.textContent=t("fileStateEmpty");state.shiftX=0;state.shiftY=0;state.zoom=1;paint();
 }
-function move(dx,dy){if(!state.image)return;state.shiftX+=dx*state.preset.width*.025;state.shiftY+=dy*state.preset.height*.025;constrainPosition();paint()}
+function move(dx,dy){if(!state.image)return;state.shiftX+=dx*state.preset.width*.025;state.shiftY+=dy*state.preset.height*.025;constrainPosition();schedulePaint()}
 function startDrag(e){if(!state.image)return;state.dragging=true;state.pointerX=e.clientX;state.pointerY=e.clientY;ui.board.classList.add("dragging");ui.board.setPointerCapture(e.pointerId);e.preventDefault()}
-function drag(e){if(!state.dragging||!state.image)return;const unit=ui.board.clientWidth/state.preset.width;state.shiftX+=(e.clientX-state.pointerX)/unit;state.shiftY+=(e.clientY-state.pointerY)/unit;state.pointerX=e.clientX;state.pointerY=e.clientY;constrainPosition();paint()}
+function drag(e){if(!state.dragging||!state.image)return;const unit=ui.board.clientWidth/state.preset.width;state.shiftX+=(e.clientX-state.pointerX)/unit;state.shiftY+=(e.clientY-state.pointerY)/unit;state.pointerX=e.clientX;state.pointerY=e.clientY;constrainPosition();schedulePaint()}
 function setCustom(){
  const w=Math.round(Number(ui.customW.value)),h=Math.round(Number(ui.customH.value));
  if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||h<1||w>12000||h>12000){ui.message.textContent=t("customSizeError");ui.message.className="export-message error";return}
  if(w*h>40000000){ui.message.textContent=t("customTooLarge");ui.message.className="export-message error";return}
- state.preset={id:"custom",width:w,height:h,shape:w>h?"wide":"poster",mode:"cover",icon:"⌗",preserveResolution:true};state.custom=true;state.shiftX=0;state.shiftY=0;state.zoom=1;ui.allowUpscale.checked=false;ui.seasonPanel.hidden=true;renderPresets();updateFormat();paint();
+ state.preset={id:"custom",width:w,height:h,shape:w>h?"wide":"poster",mode:"cover",icon:"⌗",preserveResolution:true};state.custom=true;state.shiftX=0;state.shiftY=0;state.zoom=1;ui.allowUpscale.checked=false;ui.seasonPanel.hidden=true;renderPresets();studio.closePresets();updateFormat();paint();
 }
 function updateFormat(){
  const jpegOption=ui.format.querySelector('option[value="jpeg"]'),requiresPng=Boolean(state.preset.pngOnly);jpegOption.disabled=requiresPng;if(requiresPng&&ui.format.value==="jpeg")ui.format.value="png";
  const jpeg=ui.format.value==="jpeg";ui.jpegOptions.hidden=!jpeg;ui.formatNote.textContent=requiresPng?t("formatPngRequired"):jpeg?t("formatJpeg"):t("formatPng");
- ui.download.innerHTML=t("download",{format:ui.format.value.toUpperCase()});if(state.image)updateChecks();
+ studio.syncFormat(t("downloadLabel",{format:ui.format.value.toUpperCase()}));if(state.image)updateChecks();
 }
-function drawSeason(ctx,w,h){
- if(state.preset.id!=="season-poster"||!ui.seasonToggle.checked)return;
- const n=Math.max(0,Math.min(99,Number(ui.seasonNumber.value)||0)),text=t("seasonPrefix")+" "+n,size=w*.038;
+function captureSeason(){
+ if(state.preset.id!=="season-poster"||!ui.seasonToggle.checked)return null;
+ const n=Math.max(0,Math.min(99,Number(ui.seasonNumber.value)||0));
  const family=ui.stampStyle.value==="serif"?'Georgia, "Times New Roman", serif':ui.stampStyle.value==="condensed"?'"Arial Narrow", Arial, sans-serif':'Arial, "Segoe UI", sans-serif';
- ctx.save();ctx.font="700 "+size+"px "+family;ctx.textBaseline="middle";
- const px=size*.75,py=size*.44,tw=ctx.measureText(text).width,bw=tw+px*2,bh=size+py*2,{x,y}=stampCoordinates(w,h,bw,bh);
- if(!ui.stampTransparent.checked){const radius=size*.28;ctx.fillStyle=hexRgba(ui.stampBackground.value,.92);ctx.beginPath();ctx.roundRect(x,y,bw,bh,radius);ctx.fill()}
- ctx.fillStyle=ui.stampColor.value;if(ui.stampTransparent.checked){ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=size*.2;ctx.shadowOffsetY=size*.05}ctx.fillText(text,x+px,y+bh/2);ctx.restore();
+ return {text:t("seasonPrefix")+" "+n,family,placement:stampPlacement(),background:ui.stampBackground.value,color:ui.stampColor.value,transparent:ui.stampTransparent.checked};
 }
-function drawArtwork(ctx,g,rx=1,ry=rx){
+function drawSeason(ctx,w,h,season){
+ if(!season)return;
+ const {text,family,placement,background,color,transparent}=season,size=w*.038;
+ ctx.save();ctx.font="700 "+size+"px "+family;ctx.textBaseline="middle";
+ const px=size*.75,py=size*.44,tw=ctx.measureText(text).width,bw=tw+px*2,bh=size+py*2,{x,y}=stampCoordinates(w,h,bw,bh,placement);
+ if(!transparent){const radius=size*.28;ctx.fillStyle=hexRgba(background,.92);ctx.beginPath();ctx.roundRect(x,y,bw,bh,radius);ctx.fill()}
+ ctx.fillStyle=color;if(transparent){ctx.shadowColor="rgba(0,0,0,.45)";ctx.shadowBlur=size*.2;ctx.shadowOffsetY=size*.05}ctx.fillText(text,x+px,y+bh/2);ctx.restore();
+}
+function captureArtwork(){
+ return {image:state.image,hasTransparency:state.hasTransparency,clipGutter:state.preset.id==="clearlogo",outline:state.hasTransparency?ui.outline.value:"none",outlineWidth:Number(ui.outlineWidth.value),outlineColor:state.outlineColor};
+}
+function resizeDrawingCanvas(canvas,width,height){
+ const sameSize=canvas.width===width&&canvas.height===height;
+ if(canvas.width!==width)canvas.width=width;
+ if(canvas.height!==height)canvas.height=height;
+ const ctx=canvas.getContext("2d");
+ if(sameSize)ctx.clearRect(0,0,width,height);
+ return ctx;
+}
+function drawArtwork(ctx,g,rx=1,ry=rx,artwork=captureArtwork(),layers={}){
+ const {image,hasTransparency,clipGutter,outline,outlineWidth,outlineColor}=artwork;
+ const target=[g.x*rx,g.y*ry,g.dw*rx,g.dh*ry];
  ctx.save();
+ // Opaque draws without a gutter are equivalent straight onto the output.
+ // Keep layered rendering for alpha/clip composition and every outline.
+ if(!hasTransparency&&!clipGutter&&outline==="none"){
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+  ctx.drawImage(image,...target);ctx.restore();return;
+ }
  // Keep fractional resampling/antialiasing pixels out of ClearLogo's gutter too.
- if(state.preset.id==="clearlogo"){ctx.beginPath();ctx.rect(10*rx,10*ry,(g.w-20)*rx,(g.h-20)*ry);ctx.clip()}
- const layer=document.createElement("canvas");layer.width=ctx.canvas.width;layer.height=ctx.canvas.height;
- const source=layer.getContext("2d");source.imageSmoothingEnabled=true;source.imageSmoothingQuality="high";
- source.drawImage(state.image,g.x*rx,g.y*ry,g.dw*rx,g.dh*ry);
- if(outlineRadius()){
-  const mask=document.createElement("canvas");mask.width=layer.width;mask.height=layer.height;const edge=mask.getContext("2d");
+ if(clipGutter){ctx.beginPath();ctx.rect(10*rx,10*ry,(g.w-20)*rx,(g.h-20)*ry);ctx.clip()}
+ const layer=layers.artwork??=document.createElement("canvas");
+ const source=resizeDrawingCanvas(layer,ctx.canvas.width,ctx.canvas.height);
+ source.imageSmoothingEnabled=true;source.imageSmoothingQuality="high";
+ source.drawImage(image,...target);
+ if(outline!=="none"&&outlineWidth>0){
+  const mask=layers.mask??=document.createElement("canvas");
+  const edge=resizeDrawingCanvas(mask,layer.width,layer.height);
   const stroke=(radius,color)=>{
    edge.clearRect(0,0,mask.width,mask.height);edge.globalCompositeOperation="source-over";
    // Disk dilation follows alpha contours, including holes; it never draws a file rectangle.
    for(let y=-radius;y<=radius;y++)for(let x=-radius;x<=radius;x++)if(x*x+y*y<=radius*radius)edge.drawImage(layer,x*rx,y*ry);
    edge.globalCompositeOperation="source-in";edge.fillStyle=color;edge.fillRect(0,0,mask.width,mask.height);ctx.drawImage(mask,0,0);
   };
-  const width=Number(ui.outlineWidth.value);
-  if(ui.outline.value==="dual"){stroke(width*2,"#111111");stroke(width,"#ffffff")}
-  else stroke(width,ui.outline.value==="auto"?(state.outlineColor==="white"?"#ffffff":"#111111"):ui.outline.value==="white"?"#ffffff":"#111111");
+  if(outline==="dual"){stroke(outlineWidth*2,"#111111");stroke(outlineWidth,"#ffffff")}
+  else stroke(outlineWidth,outline==="auto"?(outlineColor==="white"?"#ffffff":"#111111"):outline==="white"?"#ffffff":"#111111");
  }
  ctx.drawImage(layer,0,0);
  ctx.restore();
 }
-function exportImage(){
- if(!state.image||ui.download.disabled)return;const g=geometry(),output=exportDimensions(g),canvas=document.createElement("canvas");canvas.width=output.width;canvas.height=output.height;
- const type=ui.format.value==="jpeg"?"image/jpeg":"image/png",ctx=canvas.getContext("2d",{alpha:type==="image/png"});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
- if(type==="image/jpeg"){ctx.fillStyle=ui.jpegBackground.value;ctx.fillRect(0,0,canvas.width,canvas.height)}drawArtwork(ctx,g,output.multiple);drawSeason(ctx,canvas.width,canvas.height);ui.message.textContent=t("preparing");ui.message.className="export-message";
- canvas.toBlob((blob)=>{
-  if(!blob){ui.message.textContent=t("exportFailed");ui.message.className="export-message error";return}
-  const ext=type==="image/jpeg"?"jpg":"png",base=state.file.name.replace(/\.[^.]+$/,"").replace(/[^a-z0-9_-]+/gi,"-")||"onion-artwork";
-  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=base+"-"+output.width+"x"+output.height+"."+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);const big=blob.size>10*1024*1024;
-  ui.message.textContent=big?t("downloadedTooBig",{size:bytesLabel(blob.size)}):t("downloaded",{size:bytesLabel(blob.size),width:output.width,height:output.height});ui.message.className=big?"export-message warning":"export-message";
- },type,type==="image/jpeg"?Number(ui.jpegQuality.value):undefined);
+async function exportImage(){
+ if(!state.image||state.loading||exportJob)return;
+ updateChecks();if(ui.download.disabled)return;
+
+ // A download must keep the clicked file, crop and options even if editing continues.
+ const g=geometry(),output=exportDimensions(g),season=captureSeason();
+ let artwork=captureArtwork();
+ const jpeg=ui.format.value==="jpeg",type=jpeg?"image/jpeg":"image/png";
+ const quality=jpeg?Number(ui.jpegQuality.value):undefined,background=ui.jpegBackground.value;
+ const base=state.file.name.replace(/\.[^.]+$/,"").replace(/[^a-z0-9_-]+/gi,"-")||"onion-artwork";
+ const fileName=base+"-"+output.width+"x"+output.height+"."+(jpeg?"jpg":"png");
+ const job={revision:sourceRevision};
+ exportJob=job;
+ ui.download.setAttribute("aria-busy","true");updateChecks();
+
+ let canvas, blob;
+ try{
+  canvas=document.createElement("canvas");canvas.width=output.width;canvas.height=output.height;
+  const ctx=canvas.getContext("2d",{alpha:!jpeg});
+  if(!ctx)throw new Error("Export canvas unavailable");
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+  if(jpeg){ctx.fillStyle=background;ctx.fillRect(0,0,canvas.width,canvas.height)}
+  drawArtwork(ctx,g,output.multiple,output.multiple,artwork);artwork=null;
+  drawSeason(ctx,canvas.width,canvas.height,season);
+  blob=await new Promise(resolve=>canvas.toBlob(resolve,type,quality));
+  if(!blob)throw new Error("Export encoding failed");
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  try{a.href=url;a.download=fileName;a.click()}
+  finally{setTimeout(()=>URL.revokeObjectURL(url),3000)}
+ }catch{blob=null}
+ finally{
+  if(canvas){canvas.width=0;canvas.height=0}
+  exportJob=null;ui.download.removeAttribute("aria-busy");updateChecks();
+ }
+ if(job.revision!==sourceRevision)return;
+ if(!blob){ui.message.textContent=t("exportFailed");ui.message.className="export-message error";return}
+ const big=blob.size>10*1024*1024;
+ ui.message.textContent=big?t("downloadedTooBig",{size:bytesLabel(blob.size)}):t("downloaded",{size:bytesLabel(blob.size),width:output.width,height:output.height});
+ ui.message.className=big?"export-message warning":"export-message";
 }
 
 ui.input.addEventListener("change",(e)=>loadImage(e.target.files&&e.target.files[0]));ui.remove.addEventListener("click",removeImage);
-$("#canvas-upload").addEventListener("click",()=>ui.input.click());
-ui.more.addEventListener("click",()=>{ui.extra.hidden=!ui.extra.hidden;renderPresets()});ui.applyCustom.addEventListener("click",setCustom);
+ui.applyCustom.addEventListener("click",setCustom);
 ui.center.addEventListener("click",()=>{state.shiftX=0;state.shiftY=0;paint()});ui.autoStyle.addEventListener("click",autoSeasonStyle);
 ui.fit.addEventListener("click",()=>{state.shiftX=0;state.shiftY=0;state.zoom=1;paint()});
 ui.previewBackground.addEventListener("change",paint);
-ui.outline.addEventListener("change",()=>{constrainPosition();paint()});ui.outlineWidth.addEventListener("input",()=>{constrainPosition();paint()});
-ui.zoom.addEventListener("input",()=>{state.zoom=Number(ui.zoom.value);constrainPosition();paint()});
+ui.outline.addEventListener("change",()=>{constrainPosition();paint()});ui.outlineWidth.addEventListener("input",()=>{constrainPosition();schedulePaint()});
+ui.zoom.addEventListener("input",()=>{state.zoom=Number(ui.zoom.value);constrainPosition();schedulePaint()});
 ui.board.addEventListener("pointerdown",startDrag);ui.board.addEventListener("pointermove",drag);ui.board.addEventListener("pointerup",()=>{state.dragging=false;ui.board.classList.remove("dragging")});ui.board.addEventListener("pointercancel",()=>{state.dragging=false;ui.board.classList.remove("dragging")});
 ui.board.addEventListener("keydown",(e)=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(!d[e.key])return;e.preventDefault();move(d[e.key][0],d[e.key][1])});
 document.querySelectorAll(".nudge-controls button").forEach((b)=>b.addEventListener("click",()=>move(Number(b.dataset.dx),Number(b.dataset.dy))));
@@ -411,7 +472,7 @@ ui.allowUpscale.addEventListener("change",()=>{constrainPosition();paint()});
 ui.exportResolution.addEventListener("change",paint);
 ui.format.addEventListener("change",updateFormat);ui.jpegQuality.addEventListener("input",()=>{ui.jpegQualityValue.value=Math.round(Number(ui.jpegQuality.value)*100)+"%"});ui.download.addEventListener("click",exportImage);
 ui.theme.addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
-ui.language.addEventListener("change",()=>{state.language=ui.language.value==="nl"?"nl":"en";localStorage.setItem("onions-img-editor-language",state.language);applyLanguage();renderPresets();updateFormat();paint();if(state.preset.id==="season-poster")autoSeasonStyle()});
+ui.language.addEventListener("change",()=>{state.language=ui.language.value==="nl"?"nl":"en";localStorage.setItem("onions-img-editor-language",state.language);applyLanguage();renderPresets();updateFormat();ui.autoStatus.textContent="";paint()});
 for(const target of [ui.drop,ui.stage]){
  target.addEventListener("dragover",(e)=>{e.preventDefault();target.classList.add("drag-active")});
  target.addEventListener("dragleave",(e)=>{if(!target.contains(e.relatedTarget))target.classList.remove("drag-active")});
@@ -421,7 +482,7 @@ document.addEventListener("dragover",(e)=>e.preventDefault());document.addEventL
 
 const savedLanguage=localStorage.getItem("onions-img-editor-language");state.language=savedLanguage==="nl"?"nl":"en";ui.language.value=state.language;
 const savedTheme=localStorage.getItem("onions-img-editor-theme");setTheme(savedTheme==="light"?"light":"dark",false);
-applyLanguage();renderPresets();updateFormat();paint();window.addEventListener("resize",paint);window.visualViewport?.addEventListener("resize",paint);
+applyLanguage();renderPresets();updateFormat();paint();window.addEventListener("resize",()=>schedulePaint(true));window.visualViewport?.addEventListener("resize",()=>schedulePaint(true));
 
 // Refit after container changes as well as viewport changes.
-new ResizeObserver(()=>paint()).observe(ui.stage);
+new ResizeObserver(()=>schedulePaint(true)).observe(ui.stage);

@@ -1,11 +1,11 @@
-const { chromium } = require('playwright');
+const { launchEditorBrowser, choosePreset, openCustomSize, chooseExportFormat } = require('./studio-helpers.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
 // Verify actual downloads: source detail, exact aspect ratios, crops and logo alpha.
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await launchEditorBrowser();
   try {
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     page.setDefaultTimeout(15000);
@@ -16,7 +16,6 @@ const path = require('node:path');
       await route.fulfill({ contentType: 'text/javascript', body: source + '\nwindow.editorTest={state,geometry,exportDimensions};' });
     });
     await page.goto('http://127.0.0.1:4173');
-    await page.locator('#more-presets').click();
     let serial = 0;
     async function upload(width, height, logo = false, padded = false) {
       const png = await page.evaluate(({ width, height, logo, padded }) => {
@@ -40,7 +39,10 @@ const path = require('node:path');
     async function expectSize(width, height, multiple) {
       const output = await page.evaluate(() => window.editorTest.exportDimensions());
       assert.deepEqual(output, { width, height, multiple });
-      assert.match(await page.locator('#export-resolution-help').textContent(), new RegExp(`${width} × ${height} px`));
+      // Preview and checks publish together on the next animation frame after zoom.
+      await page.waitForFunction(({ width, height }) =>
+        document.querySelector('#export-resolution-help').textContent.includes(width + ' × ' + height + ' px'),
+      { width, height });
       assert.equal((await page.locator('#output-size').textContent()).replace(/\s+/g, ''), `${width}×${height}`);
       const label = new Intl.NumberFormat('en', { maximumFractionDigits: 3 }).format(multiple);
       assert.equal(await page.locator('#selected-dimensions').textContent(), `${width} × ${height} px · ${label}×`);
@@ -83,7 +85,7 @@ const path = require('node:path');
       assert.match(await page.locator('#export-message').textContent(), new RegExp(`${pixels.width} × ${pixels.height} px`));
       return pixels;
     }
-    await page.locator('[data-preset="episode-hd"]').click();
+    await choosePreset(page, 'episode-hd');
     assert.equal(await page.locator('#export-resolution').inputValue(), 'auto');
     for (const [width, height, multiple] of [[1920,1080,3],[2560,1440,4],[3840,2160,6],[1280,720,2],[640,360,1]]) {
       await upload(width, height);await expectSize(width, height, multiple);
@@ -91,9 +93,9 @@ const path = require('node:path');
     }
     await upload(2560, 1080);await expectSize(1920, 1080, 3);
     assert.equal((await downloadPixels()).differences, 0, 'wide source crop retains native pixels');
-    await page.selectOption('#format-select', 'jpeg');
+    await chooseExportFormat(page, 'jpeg');
     assert.equal((await downloadPixels(true)).width, 1920, 'JPEG also retains the selected resolution');
-    await page.selectOption('#format-select', 'png');
+    await chooseExportFormat(page, 'png');
     await upload(1920, 1080);
     await page.locator('#zoom-slider').evaluate(node => {node.value = '1.5';node.dispatchEvent(new Event('input'));});
     await expectSize(1280, 720, 2);
@@ -107,15 +109,15 @@ const path = require('node:path');
     await page.locator('#allow-upscale').check();await expectSize(640, 360, 1);
     assert.equal((await downloadPixels()).width, 640);
 
-    await page.locator('[data-preset="background"]').click();
+    await choosePreset(page, 'background');
     for (const [width, height] of [[2560,1440],[3200,1800],[2048,1152]]) {
       await upload(width, height);await expectSize(width, height, width / 1920);
       assert.equal((await downloadPixels()).differences, 0, 'intermediate background resolution retains every source pixel');
     }
     await upload(2560,1440);
-    await page.selectOption('#format-select', 'jpeg');
+    await chooseExportFormat(page, 'jpeg');
     const jpeg1440 = await downloadPixels(true);assert.equal(jpeg1440.width, 2560);assert.equal(jpeg1440.height, 1440);
-    await page.selectOption('#format-select', 'png');
+    await chooseExportFormat(page, 'png');
     await page.selectOption('#language-select', 'nl');
     assert.match(await page.locator('#export-resolution-help').textContent(), /1,333× basisformaat/);
     assert.match(await page.locator('#export-resolution-help').textContent(), /dezelfde beeldverhouding/);
@@ -126,7 +128,7 @@ const path = require('node:path');
     await page.selectOption('#export-resolution', 'base');await expectSize(1920,1080,1);
     await page.selectOption('#export-resolution', 'auto');
 
-    await page.locator('[data-preset="clearlogo"]').click();
+    await choosePreset(page, 'clearlogo');
     await upload(2400, 930, true);await expectSize(2400, 930, 3);
     let logo = await downloadPixels();
     assert.equal(logo.differences, 0, 'native visible logo pixels are unchanged');
@@ -141,7 +143,7 @@ const path = require('node:path');
     await upload(2400, 930, true, true);await expectSize(800, 310, 1);
     await page.selectOption('#language-select', 'nl');
     assert.match(await page.locator('#export-resolution-help').textContent(), /1× basisformaat/);
-    await page.locator('[data-preset="poster"]').click();
+    await choosePreset(page, 'poster');
     assert.equal(await page.locator('#export-resolution-options').isVisible(), true);
     assert.deepEqual(await page.evaluate(() => window.editorTest.exportDimensions()), { width: 680, height: 1000, multiple: 1 });
     await page.selectOption('#language-select', 'en');
@@ -150,7 +152,7 @@ const path = require('node:path');
       ['poster',680,1000,1343,1975],['season-poster',680,1000,1343,1975],['background',1920,1080,3824,2151],
       ['banner',758,140,1137,210],['icon',1024,1024,2047,2047],['clearart',1000,562,2000,1124],['episode-sd',640,480,1276,957]
     ]) {
-      await page.locator('[data-preset="' + preset + '"]').click();
+      await choosePreset(page, preset);
       if (preset === 'season-poster') await page.locator('#season-panel .switch').click();
       await upload(width * 2, height * 2, preset === 'clearart');await expectSize(width * 2, height * 2, 2);
       const pixels = await downloadPixels();
@@ -164,20 +166,21 @@ const path = require('node:path');
       await upload(Math.floor(width / 2), Math.floor(height / 2));
       assert.equal(await page.locator('#download-button').isDisabled(), true, preset + ' blocks upscaling');
     }
-    await page.locator('[data-preset="poster"]').click();
+    await choosePreset(page, 'poster');
     await upload(1360,2000);
     await page.locator('#zoom-slider').evaluate(node => {node.value = '1.5';node.dispatchEvent(new Event('input'));});
     await expectSize(901,1325,1.325);
     // Custom dimensions use the same automatic source-resolution policy.
-    await page.locator('.custom-heading').click();
+    await openCustomSize(page);
     await page.locator('#custom-width').fill('340');await page.locator('#custom-height').fill('500');
     await page.locator('#apply-custom').click();await expectSize(1360,2000,4);
     assert.equal((await downloadPixels()).differences, 0);
+    await openCustomSize(page);
     await page.locator('#custom-width').fill('680');await page.locator('#custom-height').fill('1000');
     await page.locator('#apply-custom').click();await upload(1020,1500);await expectSize(1020,1500,1.5);
     assert.equal((await downloadPixels()).differences, 0, 'custom sizes retain fractional base multiples');
     await page.locator('#remove-image').click();
-    await page.locator('[data-preset="clearlogo"]').click();await expectSize(800, 310, 1);
+    await choosePreset(page, 'clearlogo');await expectSize(800, 310, 1);
     // The existing canvas limits also bound automatic resolution for huge sources.
     const limits = await page.evaluate(() => {
       const { state, exportDimensions } = window.editorTest;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#171819">
+  <meta name="theme-color" content="#191a20">
   <meta name="description" content="Prepare TheTVDB artwork with precise crops, quality checks and presets. Your images stay on your device.">
   <title>Onion's Img Editor — TheTVDB artwork</title>
   <link rel="icon" href="./logo.svg" type="image/svg+xml">
@@ -13,138 +13,240 @@
 <body>
 <header class="topbar">
   <div class="topbar-inner">
-  <a class="brand" href="./" aria-label="Onion's Img Editor">
-    <img class="brand-mark" src="./logo.svg" alt="">
-    <span class="brand-copy"><strong>Onion's</strong><small>IMG EDITOR</small></span>
-  </a>
-  <div class="topbar-right">
-    <span class="privacy-pill"><i></i><span data-i18n="privacyPill">Files stay on your device</span></span>
-    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-track" aria-hidden="true"><span class="theme-track-sun">☼</span><span class="theme-track-moon">☾</span><span class="theme-thumb"><span class="theme-sun">☼</span><span class="theme-moon">☾</span></span></span></button>
-    <a data-i18n="tvdbRules" href="https://support.thetvdb.com/kb/faq.php?cid=1" target="_blank" rel="noreferrer">TheTVDB guidelines ↗</a>
-    <label class="language-selector"><span data-i18n="languageLabel">Language</span><select id="language-select" aria-label="Language"><option value="en">English</option><option value="nl">Nederlands</option></select></label>
-  </div>
+    <a class="brand" href="./" aria-label="Onion's Img Editor">
+      <img class="brand-mark" src="./logo.svg" alt="">
+      <span class="brand-copy"><strong>Onion’s</strong> Img Editor</span>
+    </a>
+    <div class="topbar-right">
+      <span class="privacy"><svg class="icon" aria-hidden="true"><use href="./icons.svg#lock"></use></svg><span data-i18n="privacyPill">Files stay on your device</span></span>
+      <a class="rules-link" href="https://support.thetvdb.com/kb/faq.php?cid=1" target="_blank" rel="noreferrer" data-i18n-aria="rulesLabel" aria-label="TheTVDB guidelines"><span data-i18n="rulesLabel">TheTVDB guidelines</span><svg class="icon" aria-hidden="true"><use href="./icons.svg#arrow-up-right"></use></svg></a>
+      <label class="language-selector"><svg class="icon" aria-hidden="true"><use href="./icons.svg#globe"></use></svg><select id="language-select" aria-label="Language"><option value="en" lang="en" aria-label="English">EN</option><option value="nl" lang="nl" aria-label="Nederlands">NL</option></select></label>
+      <button id="theme-toggle" class="icon-button theme-toggle" type="button" aria-label="Switch to light mode"><svg class="icon icon-sun" aria-hidden="true"><use href="./icons.svg#sun"></use></svg><svg class="icon icon-moon" aria-hidden="true"><use href="./icons.svg#moon"></use></svg></button>
+    </div>
   </div>
 </header>
+
 <main class="app-shell">
-  <div class="workspace-heading"><div><div class="eyebrow">THETVDB / ARTWORK</div><h1 data-i18n="pageTitle">Your artwork. Perfectly framed.</h1><p data-i18n="pageIntro">Choose a format, refine your crop and export with confidence.</p></div><span class="local-badge"><i aria-hidden="true"></i><span data-i18n="localBadge">Your own private studio</span></span></div>
-
-
-  <section class="workspace">
+  <h1 class="sr-only" data-i18n="pageTitle">Artwork editor</h1>
+  <section class="workspace" aria-label="Preview" data-i18n-aria="previewLabel">
     <div class="stage-card">
-      <div class="stage-toolbar"><div class="stage-format"><span id="selected-preset-icon" class="format-icon">▯</span><div><strong id="selected-preset-name">Poster</strong><small id="selected-dimensions">680 × 1000 px</small></div></div><div class="stage-actions"><span id="center-status" class="center-status"><i></i><span id="center-status-text">Centered</span></span><button id="center-image" class="center-button" type="button"><b>⊙</b> <span data-i18n="centerImage">Center image</span></button></div></div>
+      <div class="stage-toolbar">
+        <div class="source" id="drop-zone">
+          <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/jxl,.jxl" hidden>
+          <button id="browse-image" type="button" class="button secondary"><svg class="icon" aria-hidden="true"><use href="./icons.svg#image-plus"></use></svg><span data-i18n="addImage">Add an image</span></button>
+        </div>
+        <div class="source file-details" id="file-details" hidden>
+          <span class="source-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#file-image"></use></svg></span>
+          <span class="file-copy"><strong id="file-name"></strong><small id="file-size"></small></span>
+          <button id="replace-image" class="icon-button" type="button" data-i18n-aria="replaceImage" data-i18n-title="replaceImage" aria-label="Replace image"><svg class="icon" aria-hidden="true"><use href="./icons.svg#folder-open"></use></svg></button>
+          <button id="remove-image" class="icon-button" type="button" data-i18n-aria="removeImage" data-i18n-title="removeImage" aria-label="Remove image"><svg class="icon" aria-hidden="true"><use href="./icons.svg#x"></use></svg></button>
+        </div>
+        <span id="file-state" class="sr-only">No file yet</span>
+        <div id="center-status" class="center-status"><i aria-hidden="true"></i><span id="center-status-text">Centered</span></div>
+      </div>
       <div id="stage" class="stage">
         <div id="artboard" class="artboard" tabindex="0" role="application" aria-label="Drag the image or use the arrow keys to move the crop" data-i18n-aria="boardAria">
-          <canvas id="preview-image" role="img" aria-label="Artwork preview" hidden></canvas><div id="logo-safe-area" class="logo-safe-area" hidden></div>
-          <div class="center-guide guide-h"></div><div class="center-guide guide-v"></div><div class="center-reticle"></div>
+          <canvas id="preview-image" role="img" aria-label="Artwork preview" hidden></canvas>
+          <div class="frame-corners" aria-hidden="true"></div>
+          <div id="logo-safe-area" class="logo-safe-area" hidden></div>
+          <div class="center-guide guide-h" aria-hidden="true"></div><div class="center-guide guide-v" aria-hidden="true"></div><div class="center-reticle" aria-hidden="true"></div>
           <div id="season-stamp" class="season-stamp" role="button" tabindex="0" aria-label="Drag the season label to position it" hidden>Season 1</div>
-          <div id="empty-state" class="empty-state"><svg class="empty-illustration" viewBox="0 0 80 80" fill="none" aria-hidden="true"><rect x="15" y="12" width="48" height="56" rx="6" transform="rotate(-10 39 40)" fill="currentColor" opacity=".07" stroke="currentColor" stroke-opacity=".25"/><rect x="18" y="14" width="46" height="54" rx="6" fill="var(--surface)" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5"/><rect x="25" y="21" width="32" height="35" rx="3" fill="currentColor" opacity=".1"/><circle cx="48" cy="29" r="4" fill="currentColor" opacity=".65"/><path d="m26 50 11-14 8 9 5-5 6 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 62h16" stroke="currentColor" stroke-opacity=".4" stroke-width="1.5" stroke-linecap="round"/><path d="M67 9v10m-5-5h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><strong data-i18n="canvasReady">Your next great image starts here.</strong><small data-i18n="canvasHint">Drop your image onto the canvas.<br>Make the frame your own.</small><button id="canvas-upload" class="canvas-upload" type="button" data-i18n="browseImage">Choose an image</button></div>
-          <span id="drag-hint" class="drag-hint" hidden data-i18n="dragToMove">Drag to reposition</span>
+          <span id="drag-hint" class="sr-only" hidden data-i18n="dragToMove">Drag to reposition</span>
         </div>
-        <div class="stage-caption" data-i18n="stageCaption">Drag to reposition · use Center image for exact alignment</div>
+        <div id="empty-state" class="empty-state">
+          <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="./icons.svg#image-plus"></use></svg></span>
+          <h2 data-i18n="canvasReady">Start with an image</h2>
+          <p data-i18n="canvasIntro">Drop an image here or choose a file from your device.</p>
+          <button id="canvas-upload" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#folder-open"></use></svg><span data-i18n="browseImage">Choose an image</span></button>
+          <small>PNG · JPEG · WebP · AVIF · JPEG XL</small>
+        </div>
+        <p class="stage-caption sr-only" data-i18n="stageCaption">Drag to reposition · arrow keys to fine-tune</p>
       </div>
       <div class="position-toolbar">
-        <div class="position-label"><b class="eyebrow" data-i18n="position">POSITION</b><small data-i18n="nudgeHint">Move in small steps</small></div>
-        <div class="nudge-controls"><button data-dx="0" data-dy="-1" type="button" aria-label="Up" data-i18n-aria="up">↑</button><button data-dx="-1" data-dy="0" type="button" aria-label="Left" data-i18n-aria="left">←</button><button data-dx="0" data-dy="1" type="button" aria-label="Down" data-i18n-aria="down">↓</button><button data-dx="1" data-dy="0" type="button" aria-label="Right" data-i18n-aria="right">→</button></div>
-        <label class="zoom-control"><span data-i18n="zoom">ZOOM</span><input id="zoom-slider" type="range" min="1" max="1" step=".01" value="1" disabled><output id="zoom-value">100%</output></label>
+        <div class="nudge-controls" role="group" data-i18n-aria="position" aria-label="Position">
+          <button data-dx="-1" data-dy="0" type="button" class="icon-button" aria-label="left" data-i18n-aria="left"><svg class="icon" aria-hidden="true"><use href="./icons.svg#arrow-left"></use></svg></button>
+          <button data-dx="0" data-dy="-1" type="button" class="icon-button" aria-label="up" data-i18n-aria="up"><svg class="icon" aria-hidden="true"><use href="./icons.svg#arrow-up"></use></svg></button>
+          <button data-dx="0" data-dy="1" type="button" class="icon-button" aria-label="down" data-i18n-aria="down"><svg class="icon" aria-hidden="true"><use href="./icons.svg#arrow-down"></use></svg></button>
+          <button data-dx="1" data-dy="0" type="button" class="icon-button" aria-label="right" data-i18n-aria="right"><svg class="icon" aria-hidden="true"><use href="./icons.svg#arrow-right"></use></svg></button>
+        </div>
+        <button id="center-image" class="button center-button" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#scan"></use></svg><span data-i18n="centerCrop">Center</span></button>
+        <div class="zoom-control">
+          <label for="zoom-slider" class="sr-only" data-i18n="zoom">Zoom</label>
+          <button id="zoom-out" type="button" class="icon-button zoom-step" data-i18n-aria="zoomOut" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="./icons.svg#minus"></use></svg></button>
+          <input id="zoom-slider" type="range" min="1" max="1" step=".01" value="1" disabled>
+          <button id="zoom-in" type="button" class="icon-button zoom-step" data-i18n-aria="zoomIn" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"></use></svg></button>
+          <output id="zoom-value" for="zoom-slider">100%</output>
+        </div>
       </div>
     </div>
-    <div class="preview-controls">
-      <label for="preview-background" data-i18n="previewBackground">Test background</label>
-      <select id="preview-background" class="select-control"><option value="checker" data-i18n="backgroundChecker">Checkerboard</option><option value="white" data-i18n="backgroundWhite">White</option><option value="black" data-i18n="backgroundBlack">Black</option></select>
-      <button id="fit-logo" class="center-button" type="button" hidden data-i18n="fitLogo">Fit &amp; center logo</button>
-      <small data-i18n="previewOnly">Preview only; PNG stays transparent.</small>
-    </div>
-    <div id="guideline-card" class="guideline-card"><span class="guideline-icon">✓</span><div><strong id="guideline-title">Choose a preset to see its guidelines</strong><p id="guideline-copy">TheTVDB dimensions and artwork reminders appear here.</p></div><a id="guideline-link" href="https://support.thetvdb.com/kb/faq.php?cid=1" target="_blank" rel="noreferrer">View rules ↗</a></div>
-    <section id="clearlogo-guide" class="clearlogo-guide" hidden aria-labelledby="clearlogo-guide-title">
-      <div class="clearlogo-heading"><span class="clearlogo-mark" aria-hidden="true">PNG</span><div><h2 id="clearlogo-guide-title" data-i18n="clearlogoChecklist">ClearLogo upload checklist</h2><p data-i18n="clearlogoIntro">Check every point before exporting and uploading.</p></div></div>
-      <ol class="clearlogo-checklist">
-        <li><strong data-i18n="clearlogoCanvasTitle">Canvas and source size</strong><span data-i18n="clearlogoCanvasCopy">800 × 310 px is the base size. Export at the highest resolution supported by the visible logo, keeping the same aspect ratio. Margins and outlines scale with the export.</span></li>
-        <li><strong data-i18n="clearlogoAlphaTitle">Real transparency</strong><span data-i18n="clearlogoAlphaCopy">Use a PNG with transparent pixels around the logo. A checkerboard is only a preview; it does not prove transparency.</span></li>
-        <li><strong data-i18n="clearlogoCenterTitle">Center the visible logo</strong><span data-i18n="clearlogoCenterCopy">Center the non-transparent artwork, not the file edges. Leave 10 px clear on every side; the logo can fill up to 780 × 290 px.</span></li>
-        <li><strong data-i18n="clearlogoSizeTitle">Keep the original scale</strong><span data-i18n="clearlogoSizeCopy">Use a crisp, sufficiently large source. Do not enlarge or distort it; crop a larger image if needed.</span></li>
-        <li><strong data-i18n="clearlogoContrastTitle">Check both backgrounds</strong><span data-i18n="clearlogoContrastCopy">Make sure the logo is easy to see on light and dark backgrounds. Keep the background transparent.</span></li>
-        <li><strong data-i18n="clearlogoContentTitle">Keep it relevant</strong><span data-i18n="clearlogoContentCopy">Use only the series or movie logo. No watermarks, unrelated logos, or season/episode text on series-level artwork. Avoid duplicates and minor variants.</span></li>
-        <li><strong data-i18n="clearlogoLanguageTitle">Language and upload limit</strong><span data-i18n="clearlogoLanguageCopy">Select the primary language when the logo contains text. TheTVDB allows at most 3 ClearLogo images per series, season, or movie.</span></li>
-      </ol>
-      <p class="clearlogo-footnote" data-i18n="clearlogoFootnote">Keep the exported PNG under TheTVDB's 10 MB upload limit.</p>
-    </section>
   </section>
 
-  <aside class="control-panel" aria-label="Artwork controls">
-    <div class="control-header"><span class="eyebrow" data-i18n="toolsTitle">ARTWORK SETTINGS</span><span class="control-header-icon" aria-hidden="true">☷</span></div>
+  <aside class="control-panel" aria-label="Artwork controls" data-i18n-aria="controlsLabel">
     <div class="control-scroll">
-  <div class="left-panel">
-    <section class="panel-section">
-      <div class="section-heading"><span class="eyebrow" data-i18n="stepImage">01 / IMAGE</span><span id="file-state" class="tiny-status">No file yet</span></div>
-      <label class="upload-zone" id="drop-zone" for="file-input">
-        <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/jxl,.jxl">
-        <span class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg></span><strong data-i18n="addImage">Add an image</strong><span data-i18n="dropOrBrowse">Drop it here or browse</span><small>PNG, JPG, WebP, AVIF, JXL</small>
-      </label>
-      <div id="file-details" class="file-details" hidden><span class="file-type-icon">IMG</span><span class="file-copy"><strong id="file-name"></strong><small id="file-size"></small></span><button id="remove-image" class="icon-button" type="button" aria-label="Remove image" data-i18n-aria="removeImage">×</button></div>
-    </section>
-    <section class="panel-section">
-      <div class="section-heading"><span class="eyebrow" data-i18n="stepPreset">02 / TVDB PRESET</span></div>
-      <div id="preset-grid" class="preset-grid" aria-label="Choose an image type"></div>
-      <button id="more-presets" class="text-button" type="button">+ More TheTVDB formats</button>
-      <div id="extra-presets" class="extra-presets" hidden></div>
-      <details class="custom-size">
-        <summary class="custom-heading"><span data-i18n="customSize">Custom size</span><span class="custom-tag" data-i18n="customRatio">custom ratio</span></summary>
-        <div class="custom-body">
-          <div class="custom-dimensions"><label><span data-i18n="width">Width</span><input id="custom-width" type="number" min="1" max="12000" value="1200"></label><span>×</span><label><span data-i18n="height">Height</span><input id="custom-height" type="number" min="1" max="12000" value="675"></label></div>
-          <button id="apply-custom" class="custom-apply" type="button" data-i18n="applySize">Apply size</button>
+      <section class="inspector-section preset-section">
+        <div class="inspector-title">
+          <h2 id="format-title" data-i18n="chooseFormatTitle">TheTVDB format</h2>
+          <button id="toggle-guidelines" class="icon-button info-trigger" type="button" aria-expanded="false" aria-controls="preset-guidance" aria-label="Preset guidelines" data-i18n-aria="presetGuidance" data-i18n-title="presetGuidance"><svg class="icon" aria-hidden="true"><use href="./icons.svg#circle-help"></use></svg></button>
+        </div>
+        <button id="more-presets" type="button" class="preset-trigger" aria-expanded="false" aria-controls="preset-options" aria-labelledby="format-title selected-preset-name active-preset-size">
+          <span id="selected-preset-icon" class="preset-mini poster" aria-hidden="true"></span>
+          <strong id="selected-preset-name">Poster</strong><small id="active-preset-size">680 × 1000 px</small><svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-down"></use></svg>
+        </button>
+        <div id="preset-options" hidden>
+          <div id="preset-grid" class="preset-grid" aria-label="Choose an image type"></div>
+          <div id="extra-presets" class="preset-grid"></div>
+          <details class="custom-size">
+            <summary><span data-i18n="customSize">Custom size</span><svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-down"></use></svg></summary>
+            <div class="custom-body">
+              <div class="custom-dimensions">
+                <label><span data-i18n="width">Width</span><input id="custom-width" type="number" min="1" max="12000" value="1200"></label>
+                <span aria-hidden="true">×</span>
+                <label><span data-i18n="height">Height</span><input id="custom-height" type="number" min="1" max="12000" value="675"></label>
+              </div>
+              <button id="apply-custom" class="button secondary" type="button" data-i18n="applySize">Apply size</button>
+            </div>
+          </details>
+        </div>
+        <div id="preset-guidance" hidden>
+          <div id="guideline-card" class="guideline-card"><span class="guideline-icon">✓</span><div><strong id="guideline-title">Choose a preset to see its guidelines</strong><p id="guideline-copy">TheTVDB dimensions and artwork reminders appear here.</p></div><a id="guideline-link" href="https://support.thetvdb.com/kb/faq.php?cid=1" target="_blank" rel="noreferrer">View rules ↗</a></div>
+          <section id="clearlogo-guide" class="clearlogo-guide" hidden aria-labelledby="clearlogo-guide-title">
+            <div class="clearlogo-heading"><span class="clearlogo-mark" aria-hidden="true">PNG</span><div><h2 id="clearlogo-guide-title" data-i18n="clearlogoChecklist">ClearLogo upload checklist</h2><p data-i18n="clearlogoIntro">Check every point before exporting and uploading.</p></div></div>
+            <ol class="clearlogo-checklist">
+              <li><strong data-i18n="clearlogoCanvasTitle">Canvas and source size</strong><span data-i18n="clearlogoCanvasCopy">800 × 310 px is the base size. Export at the highest resolution supported by the visible logo, keeping the same aspect ratio. Margins and outlines scale with the export.</span></li>
+              <li><strong data-i18n="clearlogoAlphaTitle">Real transparency</strong><span data-i18n="clearlogoAlphaCopy">Use a PNG with transparent pixels around the logo. A checkerboard is only a preview; it does not prove transparency.</span></li>
+              <li><strong data-i18n="clearlogoCenterTitle">Center the visible logo</strong><span data-i18n="clearlogoCenterCopy">Center the non-transparent artwork, not the file edges. Leave 10 px clear on every side; the logo can fill up to 780 × 290 px.</span></li>
+              <li><strong data-i18n="clearlogoSizeTitle">Keep the original scale</strong><span data-i18n="clearlogoSizeCopy">Use a crisp, sufficiently large source. Do not enlarge or distort it; crop a larger image if needed.</span></li>
+              <li><strong data-i18n="clearlogoContrastTitle">Check both backgrounds</strong><span data-i18n="clearlogoContrastCopy">Make sure the logo is easy to see on light and dark backgrounds. Keep the background transparent.</span></li>
+              <li><strong data-i18n="clearlogoContentTitle">Keep it relevant</strong><span data-i18n="clearlogoContentCopy">Use only the series or movie logo. No watermarks, unrelated logos, or season/episode text on series-level artwork. Avoid duplicates and minor variants.</span></li>
+              <li><strong data-i18n="clearlogoLanguageTitle">Language and upload limit</strong><span data-i18n="clearlogoLanguageCopy">Select the primary language when the logo contains text. TheTVDB allows at most 3 ClearLogo images per series, season, or movie.</span></li>
+            </ol>
+            <p class="clearlogo-footnote" data-i18n="clearlogoFootnote">Keep the exported PNG under TheTVDB's 10 MB upload limit.</p>
+          </section>
+          <p id="season-guidance-note" class="field-help" data-i18n="seasonGuidance" hidden></p>
+          <details class="panel-tip"><summary><span data-i18n="qualityTitle">Keep the original quality</span><svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-down"></use></svg></summary><p data-i18n="qualityCopy">Small sources are never silently enlarged.</p></details>
+        </div>
+      </section>
+
+      <section id="preview-options" class="inspector-section" hidden>
+        <div class="preview-controls">
+          <label class="field-label" for="preview-background" data-i18n="previewBackground">Test background</label>
+          <select id="preview-background" class="select-control"><option value="checker" data-i18n="backgroundChecker">Checkerboard</option><option value="white" data-i18n="backgroundWhite">White</option><option value="black" data-i18n="backgroundBlack">Black</option></select>
+          <small class="field-help" data-i18n="previewOnly">Preview only; PNG stays transparent.</small>
+          <button id="fit-logo" class="button secondary" type="button" hidden data-i18n="fitLogo">Fit &amp; center logo</button>
+        </div>
+      </section>
+
+      <section id="logo-contrast-panel" class="inspector-section" hidden>
+        <div class="inspector-title"><h2 data-i18n="logoContrast">Logo contrast</h2></div>
+        <label class="field-label" for="logo-outline" data-i18n="outlineLabel">Optional outline</label>
+        <select id="logo-outline" class="select-control" aria-describedby="outline-help"><option value="none" data-i18n="outlineNone">None</option><option value="auto" data-i18n="outlineAuto">Automatic · light or dark</option><option value="black" data-i18n="outlineBlack">Black</option><option value="white" data-i18n="outlineWhite">White</option><option value="dual" data-i18n="outlineDual">White + black · both backgrounds</option></select>
+        <label class="field-label" for="outline-width"><span data-i18n="outlineWidth">Outline width</span><output id="outline-width-value">2 px</output></label><input id="outline-width" type="range" min="1" max="4" step="1" value="2">
+        <p id="outline-help" class="field-help" data-i18n="outlineHelp">Follows the visible edges, including inside letters. Included in the export. For both light and dark backgrounds, use the double outline and inspect the preview.</p>
+      </section>
+
+      <section id="season-panel" class="inspector-section season-controls" hidden>
+        <div class="inspector-title"><h2 data-i18n="seasonLabel">Season label</h2><label class="switch"><input id="season-toggle" type="checkbox" class="sr-only" checked><span aria-hidden="true"></span><em class="sr-only" data-i18n="addSeasonLabel">Add season label</em></label></div>
+        <div id="season-fields" class="season-fields">
+          <div class="field-pair">
+            <div class="field"><label for="season-number" data-i18n="seasonNumber">Season number</label><span class="number-field"><button id="previous-season" type="button" class="icon-button" data-i18n-aria="previousSeason" aria-label="Previous season"><svg class="icon" aria-hidden="true"><use href="./icons.svg#minus"></use></svg></button><input id="season-number" type="number" min="0" max="99" value="1" data-i18n-aria="seasonNumber" aria-label="Season number"><button id="next-season" type="button" class="icon-button" data-i18n-aria="nextSeason" aria-label="Next season"><svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"></use></svg></button></span></div>
+            <label class="field"><span data-i18n="typeStyle">Type style</span><select id="stamp-style" class="select-control"><option value="sans" data-i18n="styleModern">Modern</option><option value="serif" data-i18n="styleClassic">Classic</option><option value="condensed" data-i18n="styleCondensed">Condensed</option></select></label>
+          </div>
+          <div class="position-field">
+            <fieldset class="position-preset-group">
+              <legend data-i18n="labelPosition">Label position</legend>
+              <div class="position-pad">
+                <label class="position-choice" data-anchor="top-left" data-i18n-title="position_top_left">
+                  <input class="sr-only" type="radio" name="label-position" value="top-left" data-i18n-aria="position_top_left">
+                  <span class="anchor-icon" aria-hidden="true"></span>
+                </label>
+                <label class="position-choice" data-anchor="top-center" data-i18n-title="position_top_center">
+                  <input class="sr-only" type="radio" name="label-position" value="top-center" data-i18n-aria="position_top_center">
+                  <span class="anchor-icon" aria-hidden="true"></span>
+                </label>
+                <label class="position-choice" data-anchor="top-right" data-i18n-title="position_top_right">
+                  <input class="sr-only" type="radio" name="label-position" value="top-right" data-i18n-aria="position_top_right">
+                  <span class="anchor-icon" aria-hidden="true"></span>
+                </label>
+                <label class="position-choice" data-anchor="bottom-left" data-i18n-title="position_bottom_left">
+                  <input class="sr-only" type="radio" name="label-position" value="bottom-left" data-i18n-aria="position_bottom_left">
+                  <span class="anchor-icon" aria-hidden="true"></span>
+                </label>
+                <label class="position-choice" data-anchor="bottom-center" data-i18n-title="position_bottom_center">
+                  <input class="sr-only" type="radio" name="label-position" value="bottom-center" data-i18n-aria="position_bottom_center">
+                  <span class="anchor-icon" aria-hidden="true"></span>
+                </label>
+                <label class="position-choice" data-anchor="bottom-right" data-i18n-title="position_bottom_right">
+                  <input class="sr-only" type="radio" name="label-position" value="bottom-right" data-i18n-aria="position_bottom_right">
+                  <span class="anchor-icon" aria-hidden="true"></span>
+                </label>
+              </div>
+            </fieldset>
+            <span id="stamp-position-value" class="position-value">Bottom left</span>
+            <select id="stamp-position" hidden aria-hidden="true"><option value="top-left" data-i18n="position_top_left">Top left</option><option value="top-center" data-i18n="position_top_center">Top center</option><option value="top-right" data-i18n="position_top_right">Top right</option><option value="bottom-left" data-i18n="position_bottom_left" selected>Bottom left</option><option value="bottom-center" data-i18n="position_bottom_center">Bottom center</option><option value="bottom-right" data-i18n="position_bottom_right">Bottom right</option><option value="custom" data-i18n="position_custom">Custom position</option></select>
+          </div>
+          <div class="field-pair">
+            <label class="field"><span data-i18n="textColor">Text color</span><span class="color-field"><input id="stamp-color" type="color" value="#ffffff"><span id="stamp-color-value" aria-hidden="true">#FFFFFF</span></span></label>
+            <label class="field"><span data-i18n="badgeColor">Badge color</span><span class="color-field"><input id="stamp-background-color" type="color" value="#17141c"><span id="stamp-background-color-value" aria-hidden="true">#17141C</span></span></label>
+          </div>
+          <label class="check-option"><input id="stamp-transparent" type="checkbox"><span data-i18n="transparentBadge">Transparent badge background</span></label>
+          <button id="auto-season-style" class="button soft-button" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#wand-sparkles"></use></svg><span data-i18n="autoPlaceLabel">Auto position and colors</span></button>
+          <p class="label-hint"><svg class="icon" aria-hidden="true"><use href="./icons.svg#move"></use></svg><span data-i18n="labelMoveHint">Drag the label to place it anywhere.</span></p>
+          <p id="season-auto-status" class="season-auto-status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <details class="right-panel">
+        <summary class="checks-summary">
+          <span data-i18n="checksTitle">Checks</span>
+          <span class="check-preview">
+            <span class="check-preview-ok"><svg class="icon" aria-hidden="true"><use href="./icons.svg#circle-check"></use></svg><span data-i18n="enoughResolution">Source large enough</span></span>
+            <span class="check-preview-warn"><svg class="icon" aria-hidden="true"><use href="./icons.svg#triangle-alert"></use></svg><span data-i18n="needsAttention">Review checks</span></span>
+          </span>
+          <svg class="icon" aria-hidden="true"><use href="./icons.svg#chevron-down"></use></svg>
+        </summary>
+        <div class="check-list">
+          <div id="resolution-check" class="check-row neutral"><i class="check-symbol">•</i><span><strong data-i18n="sourceResolution">Source resolution</strong><small id="resolution-copy">Add an image</small></span></div>
+          <div id="transparency-check" class="check-row neutral"><i class="check-symbol">•</i><span><strong data-i18n="transparency">Transparency</strong><small id="transparency-copy">Only required for ClearLogo and ClearArt</small></span></div>
+          <div id="alignment-check" class="check-row neutral"><i class="check-symbol">•</i><span><strong data-i18n="alignment">Alignment</strong><small id="alignment-copy">Centered on the canvas</small></span></div>
+          <div id="safe-area-check" class="check-row neutral" hidden><i class="check-symbol">•</i><span><strong data-i18n="safeArea">Visible logo / safe area</strong><small id="safe-area-copy"></small></span></div>
+          <div id="file-limit-check" class="check-row neutral"><i class="check-symbol">•</i><span><strong data-i18n="fileSize">File size</strong><small id="file-limit-copy">TheTVDB limit: 10 MB</small></span></div>
         </div>
       </details>
-    </section>
-    <section id="logo-contrast-panel" class="inspector-section" hidden>
-      <div class="inspector-title"><h2 data-i18n="logoContrast">Logo contrast</h2></div>
-      <label class="field-label" for="logo-outline" data-i18n="outlineLabel">Optional outline</label>
-      <select id="logo-outline" class="select-control" aria-describedby="outline-help"><option value="none" data-i18n="outlineNone">None</option><option value="auto" data-i18n="outlineAuto">Automatic · light or dark</option><option value="black" data-i18n="outlineBlack">Black</option><option value="white" data-i18n="outlineWhite">White</option><option value="dual" data-i18n="outlineDual">White + black · both backgrounds</option></select>
-      <label class="field-label" for="outline-width"><span data-i18n="outlineWidth">Outline width</span><output id="outline-width-value">2 px</output></label><input id="outline-width" type="range" min="1" max="4" step="1" value="2">
-      <p id="outline-help" class="field-help" data-i18n="outlineHelp">Follows the visible edges, including inside letters. Included in the export. For both light and dark backgrounds, use the double outline and inspect the preview.</p>
-    </section>
-    <section id="season-panel" class="inspector-section" hidden>
-      <div class="inspector-title"><h2 data-i18n="seasonLabel">Season label</h2><label class="switch"><input id="season-toggle" type="checkbox" checked><span></span><em class="sr-only" data-i18n="addSeasonLabel">Add season label</em></label></div>
-      <p class="section-description" data-i18n="seasonGuidance">A label alone does not make artwork season-specific. Use relevant season imagery or a series logo; season 1 is an exception.</p>
-      <button id="auto-season-style" class="auto-style-button" type="button">✦ <span data-i18n="autoStyle">Find a clear spot &amp; match contrast</span></button><p id="season-auto-status" class="season-auto-status" aria-live="polite"></p>
-      <label class="field-label" for="season-number" data-i18n="seasonNumber">Season number</label><div class="season-input-wrap"><span data-i18n="seasonPrefix">Season</span><input id="season-number" type="number" min="0" max="99" value="1" aria-label="Season number"></div>
-      <label class="field-label" for="stamp-position" data-i18n="labelPosition">Label position</label><select id="stamp-position" class="select-control"><option value="bottom-left" data-i18n="position_bottom_left">Bottom left</option><option value="bottom-center" data-i18n="position_bottom_center">Bottom center</option><option value="bottom-right" data-i18n="position_bottom_right">Bottom right</option><option value="top-left" data-i18n="position_top_left">Top left</option><option value="top-center" data-i18n="position_top_center">Top center</option><option value="top-right" data-i18n="position_top_right">Top right</option><option value="custom" data-i18n="position_custom">Custom position</option></select>
-      <p class="field-help" data-i18n="dragLabelHint">Drag the label on the poster to place it exactly where it fits.</p>
-      <div class="season-style-row"><label class="style-field"><span data-i18n="textColor">Text color</span><input id="stamp-color" type="color" value="#ffffff"></label><label class="style-field"><span data-i18n="badgeColor">Badge color</span><input id="stamp-background-color" type="color" value="#17141c"></label></div>
-      <label class="check-option"><input id="stamp-transparent" type="checkbox"><span data-i18n="transparentBadge">Transparent badge background</span></label>
-      <label class="style-field stamp-style-field"><span data-i18n="typeStyle">Type style</span><select id="stamp-style" class="select-control"><option value="sans" data-i18n="styleModern">Modern</option><option value="serif" data-i18n="styleClassic">Classic</option><option value="condensed" data-i18n="styleCondensed">Condensed</option></select></label>
-    </section>
-    <details class="panel-tip"><summary><b aria-hidden="true">i</b><strong data-i18n="qualityTitle">Keep the original quality</strong></summary><p data-i18n="qualityCopy">PNG encoding is lossless. JPEG is lossy. Cropping or resizing changes pixels, and small sources are never silently enlarged.</p></details>
-  </div>
-    <section class="inspector-section export-settings">
-      <div id="export-resolution-options" hidden>
-        <label class="field-label" for="export-resolution" data-i18n="exportResolution">Export resolution</label>
-        <select id="export-resolution" class="select-control" aria-describedby="export-resolution-help"><option value="auto" data-i18n="resolutionAuto">Automatic · highest source resolution</option><option value="base" data-i18n="resolutionBase">1× · base size</option></select>
-        <p id="export-resolution-help" class="format-note" aria-live="polite"></p>
-      </div>
-      <p id="format-note" class="format-note">PNG preserves detail and transparency without extra compression loss.</p>
-      <div id="jpeg-options" hidden><label class="field-label" for="jpeg-quality"><span data-i18n="jpegQuality">JPEG quality</span><output id="jpeg-quality-value">100%</output></label><input id="jpeg-quality" type="range" min=".8" max="1" step=".01" value="1"><label class="field-label" for="jpeg-background" data-i18n="transparentBackground">Background for transparency</label><input id="jpeg-background" class="color-input" type="color" value="#ffffff"></div>
-      <div id="upscale-option" class="upscale-option" hidden><label class="check-option"><input id="allow-upscale" type="checkbox"><span data-i18n="allowUpscale">Allow resizing this image upward</span></label><p id="upscale-note" data-i18n="upscaleNote">This runs locally in your browser. Resizing adds pixels but cannot restore lost detail; inspect the result before uploading.</p></div>
-    </section>
-  <details class="right-panel"><summary class="checks-summary"><span data-i18n="checksTitle">Checks</span><span aria-hidden="true">⌄</span></summary>
-    <div class="inspector-header"><span class="eyebrow" data-i18n="stepOutput">03 / OUTPUT</span><b>⌗</b></div>
-    <div class="output-size-card"><span data-i18n="canvasSize">CANVAS SIZE</span><strong id="output-size">680 <i>×</i> 1000</strong><small id="output-scale">pixels · exact</small></div>
-    <section class="inspector-section">
-      <div class="inspector-title"><h2 data-i18n="checksTitle">Checks</h2><span class="live-tag"><i></i>LIVE</span></div>
-      <div id="resolution-check" class="check-row neutral"><i class="check-symbol">•</i><span><strong data-i18n="sourceResolution">Source resolution</strong><small id="resolution-copy">Add an image</small></span></div>
-      <div id="transparency-check" class="check-row neutral"><i class="check-symbol">•</i><span><strong data-i18n="transparency">Transparency</strong><small id="transparency-copy">Only required for ClearLogo and ClearArt</small></span></div>
-      <div id="alignment-check" class="check-row neutral"><i class="check-symbol">•</i><span><strong data-i18n="alignment">Alignment</strong><small id="alignment-copy">Centered on the canvas</small></span></div>
-      <div id="safe-area-check" class="check-row neutral" hidden><i class="check-symbol">•</i><span><strong data-i18n="safeArea">Visible logo / safe area</strong><small id="safe-area-copy"></small></span></div>
-      <div id="file-limit-check" class="check-row neutral"><i class="check-symbol">•</i><span><strong data-i18n="fileSize">File size</strong><small id="file-limit-copy">TheTVDB limit: 10 MB</small></span></div>
-    </section>
-
-    <div class="privacy-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><p><strong data-i18n="privacyTitle">Private by design</strong><br><span data-i18n="privacyCopy">Images are processed in your browser and never uploaded.</span></p></div>
-  </details>
     </div>
+
     <div class="export-dock">
-      <label class="sr-only" for="format-select" data-i18n="fileFormat">File format</label><select id="format-select" class="select-control" aria-describedby="format-note"><option value="png" data-i18n="pngOption">PNG · lossless</option><option value="jpeg" data-i18n="jpegOption">JPEG · smaller file</option></select>
-      <button id="download-button" class="download-button" disabled>↓ &nbsp;Download PNG</button><p id="export-message" class="export-message" aria-live="polite">Add an image to export.</p>
+      <div class="dock-settings inspector-section">
+        <div class="inspector-title">
+          <h2 data-i18n="exportTitle">Export</h2>
+          <div class="output-size-card"><strong id="output-size">680 <i>×</i> 1000</strong><span> px</span><small id="output-scale" class="sr-only"></small></div>
+        </div>
+        <span id="selected-dimensions" class="sr-only"></span>
+        <div class="field-pair export-fields">
+          <div id="export-resolution-options" class="field">
+            <label for="export-resolution" data-i18n="exportResolution">Export resolution</label>
+            <select id="export-resolution" class="select-control" aria-describedby="export-resolution-help"><option value="auto" data-i18n="resolutionAutoShort">Automatic</option><option value="base" data-i18n="resolutionBase">1× · base size</option></select>
+            <p id="export-resolution-help" class="sr-only"></p>
+          </div>
+          <fieldset class="format-field">
+            <legend data-i18n="fileFormat">File format</legend>
+            <div class="format-choices" aria-describedby="format-note">
+              <label><input id="format-png" type="radio" name="export-kind" value="png" class="sr-only" checked><span>PNG</span></label>
+              <label><input id="format-jpeg" type="radio" name="export-kind" value="jpeg" class="sr-only"><span>JPEG</span></label>
+            </div>
+            <select id="format-select" hidden aria-hidden="true"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
+          </fieldset>
+        </div>
+        <p id="resolution-note" class="resolution-note"><svg class="icon" aria-hidden="true"><use href="./icons.svg#check"></use></svg><span data-i18n="autoResolutionNote">Highest resolution without upscaling</span></p>
+        <p id="format-note" class="field-help">PNG preserves transparency.</p>
+        <div id="jpeg-options" hidden><label class="field-label" for="jpeg-quality"><span data-i18n="jpegQuality">JPEG quality</span><output id="jpeg-quality-value">100%</output></label><input id="jpeg-quality" type="range" min=".8" max="1" step=".01" value="1"><label class="field-label" for="jpeg-background" data-i18n="transparentBackground">Background for transparency</label><input id="jpeg-background" class="color-input" type="color" value="#ffffff"></div>
+        <div id="upscale-option" class="upscale-option" hidden><label class="check-option"><input id="allow-upscale" type="checkbox"><span data-i18n="allowUpscale">Allow resizing this image upward</span></label><p id="upscale-note" data-i18n="upscaleNote">This runs locally in your browser. Resizing adds pixels but cannot restore lost detail; inspect the result before uploading.</p></div>
+      </div>
+      <div class="download-bar">
+        <button id="download-button" class="button primary download-button" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#download"></use></svg><span id="download-label">Download PNG</span></button>
+        <p id="export-message" class="export-message" role="status">Add an image to export.</p>
+      </div>
     </div>
   </aside>
 </main>
-<footer class="page-footer"><b>ONION'S IMG EDITOR</b><span data-i18n="footerCopy">Made for TheTVDB artwork · TheTVDB decides what it accepts</span><span>v1.5.1</span></footer>
-</body></html>
+</body>
+</html>

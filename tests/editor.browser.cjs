@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launchEditorBrowser, choosePreset, chooseExportFormat } = require('./studio-helpers.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -6,17 +6,17 @@ const os = require('node:os');
 
 // Run against `node server.mjs`. Playwright can be supplied through NODE_PATH.
 (async () => {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const browser = await launchEditorBrowser();
   try {
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/app.js*', async route => {
       const source = await fs.readFile(path.join(__dirname, '../src/app.js'), 'utf8');
-      await route.fulfill({ contentType: 'text/javascript', body: source + '\nwindow.editorTest={state,ui,geometry,paint,analyzeImage};' });
+      await route.fulfill({ contentType: 'text/javascript', body: source + '\nwindow.editorTest={state,ui,geometry,paint,inspectArtwork};' });
     });
     await page.goto('http://127.0.0.1:4173');
-    await page.locator('[data-preset="clearlogo"]').click();
+    await choosePreset(page, 'clearlogo');
     async function load(color, small = false, empty = false) {
       await page.evaluate(({ color, small, empty }) => {
         const c = document.createElement('canvas');c.width = 2400;c.height = 1000;
@@ -88,7 +88,7 @@ const os = require('node:os');
     assert.ok(pixels.dark>0 && pixels.white>0);
     await page.screenshot({path:path.join(os.tmpdir(),'onions-editor-preview.png'),fullPage:true});
     // Exact alpha scan catches even a faint isolated pixel beyond the first tile.
-    const exact = await page.evaluate(async () => {const c=document.createElement('canvas');c.width=2400;c.height=1200;const ctx=c.getContext('2d');ctx.fillRect(200,100,1000,500);ctx.fillStyle='rgba(0,0,0,0.004)';ctx.fillRect(2201,1101,1,1);const image=new Image();image.src=c.toDataURL();await image.decode();return window.editorTest.analyzeImage(image).bounds;});
+    const exact = await page.evaluate(async () => {const c=document.createElement('canvas');c.width=2400;c.height=1200;const ctx=c.getContext('2d');ctx.fillRect(200,100,1000,500);ctx.fillStyle='rgba(0,0,0,0.004)';ctx.fillRect(2201,1101,1,1);const image=new Image();image.src=c.toDataURL();await image.decode();return (await window.editorTest.inspectArtwork(image, {signal:new AbortController().signal})).bounds;});
     assert.deepEqual(exact,{left:200,top:100,right:2202,bottom:1102});
     await load('#000000',true);assert.equal(await page.locator('#download-button').isDisabled(),true);
     await page.locator('#allow-upscale').check();assert.equal(await page.locator('#download-button').isDisabled(),false);
@@ -98,13 +98,12 @@ const os = require('node:os');
     await page.selectOption('#language-select','nl');assert.equal(await page.locator('#fit-logo').textContent(),'Pas en centreer logo');
     await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await load('#ffffff');
-    await page.locator('#more-presets').click();
     for(const preset of ['poster','season-poster','background','clearlogo','banner','icon','clearart','episode-hd','episode-sd']){
-      await page.locator(`[data-preset="${preset}"]`).click();
+      await choosePreset(page, preset);
       assert.ok(await page.locator('#preview-image').evaluate(canvas=>{const d=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;for(let i=3;i<d.length;i+=4)if(d[i])return true;return false;}),`${preset} preview contains artwork`);
     }
-    await page.locator('[data-preset="season-poster"]').click();assert.equal(await page.locator('#season-stamp').isVisible(),true);
-    await page.locator('[data-preset="poster"]').click();await page.selectOption('#format-select','jpeg');
+    await choosePreset(page, 'season-poster');assert.equal(await page.locator('#season-stamp').isVisible(),true);
+    await choosePreset(page, 'poster');await chooseExportFormat(page, 'jpeg');
     const jpegEvent=page.waitForEvent('download');await page.locator('#download-button').click();const jpeg=await jpegEvent;
     assert.ok(jpeg.suggestedFilename().endsWith('-680x1000.jpg'));
     assert.deepEqual(errors,[]);

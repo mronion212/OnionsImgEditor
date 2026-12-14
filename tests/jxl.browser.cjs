@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launchEditorBrowser, openCustomSize, chooseExportFormat } = require('./studio-helpers.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -29,7 +29,7 @@ const http = require('node:http');
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
-    browser = await chromium.launch({ channel: 'msedge', headless: true });
+    browser = await launchEditorBrowser();
     const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     page.setDefaultTimeout(15000);
     const errors = [];
@@ -37,7 +37,7 @@ const http = require('node:http');
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     assert.equal(requests.some(url => /jxl_dec|jxl-worker/.test(url)), false, 'decoder is lazy');
     assert.match(await page.locator('#file-input').getAttribute('accept'), /\.jxl/);
-    await page.locator('.custom-size summary').click();
+    await openCustomSize(page);
     await page.locator('#custom-width').fill('1280');
     await page.locator('#custom-height').fill('720');
     await page.locator('#apply-custom').click();
@@ -59,7 +59,7 @@ const http = require('node:http');
       });
     }
     async function download(format) {
-      await page.locator('#format-select').selectOption(format);
+      await chooseExportFormat(page, format);
       assert.equal(await page.locator('#download-button').isDisabled(), false);
       const event = page.waitForEvent('download');await page.locator('#download-button').click();
       const file = await event, stream = await file.createReadStream(), chunks = [];

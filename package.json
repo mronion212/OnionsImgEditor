@@ -12,7 +12,8 @@
     "test:layout": "node tests/layout.browser.cjs",
     "test:resolution": "node tests/resolution.browser.cjs",
     "test:alignment": "node tests/alignment.browser.cjs",
-    "test:jxl": "node tests/jxl.browser.cjs"
+    "test:jxl": "node tests/jxl.browser.cjs",
+    "test:engine": "node tests/engine.browser.cjs"
   },
   "devDependencies": {
     "playwright": "1.64.1"
