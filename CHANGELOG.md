@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0]
+
+- Introduce the Studio layout with a larger workspace and responsive inspector, keeping the six visual season-label positions.
+- Speed up image analysis and previews, including JPEG imports, while preserving original-resolution exports.
+- Fix export and import races when switching or removing images.
+- Extend browser coverage for the image engine and responsive Studio controls.
+
 ## [1.5.1]
 
 - Keep the highest source resolution with the same aspect ratio for every preset and custom size. A 2560 × 1440 background now stays 1440p instead of being reduced to 1080p.
